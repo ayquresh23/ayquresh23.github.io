@@ -1,0 +1,41 @@
+name: Refresh shared concepts
+
+# Rebuilds related.json (concepts shared between modules, used by study-site-core's
+# related.js) from every module site, so new content links up by itself.
+on:
+  schedule:
+    - cron: "41 4 * * *"   # every morning, before the vault sync at 05:17
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  related:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Fetch the converter and the module sites
+        run: |
+          mkdir -p /tmp/site-src
+          for r in study-site-core eg182 eg184 ega110 eg2004 eg2036 eg2038; do
+            git clone --depth 1 "https://github.com/ayquresh23/$r" "/tmp/site-src/$r"
+          done
+          npm install --prefix /tmp/site-src/study-site-core/tools --no-audit --no-fund
+
+      - name: Build related.json
+        run: OUT=/tmp/gen SRC=/tmp/site-src RELATED_OUT="$PWD/related.json" node /tmp/site-src/study-site-core/tools/build.js
+
+      - name: Commit if it changed
+        run: |
+          if git diff --quiet -- related.json; then echo "No change"; exit 0; fi
+          git config user.name "site-sync"
+          git config user.email "site-sync@users.noreply.github.com"
+          git add related.json
+          git commit -m "Refresh shared concepts"
+          git push
